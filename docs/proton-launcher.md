@@ -116,21 +116,30 @@ override these defaults. `VKD3D_SHADER_CACHE_PATH=0` disables the VKD3D cache
 without creating a directory. Empty or relative XDG base directories fall back
 to the standard directories under `$HOME`.
 
-## Tuned 4K profile
+## Tuned resolution profiles
 
 ```sh
-./victory-proton.sh --run --profile tuned-4k "/path/to/title.exe"
+./victory-proton.sh --run --profile tuned-1440p "/path/to/title.exe" --console series-x
 ```
 
-Use `./scripts/victory-proton.sh` from a source checkout. The preset is
-opt-in for Series X on the reference RTX 5090, GE-Proton11-14 and pinned
-vkd3d-proton. It requests native 3840×2160, 16.667 ms frame pacing, and a
-4 GiB GPU window-copy budget. It also enables deferred submissions and
-copies, batched indirect work, and texture upload ahead. It uses a zero
-pipeline wait budget: cold runs can drop draws while pipelines compile.
+Use `./scripts/victory-proton.sh` from a source checkout. These Series X
+presets are opt-in and use native rendering by default.
+
+| Profile | Output |
+| --- | --- |
+| `tuned-1080p` | 1920×1080 |
+| `tuned-1440p` | 2560×1440 |
+| `tuned-4k` | 3840×2160 |
+
+Only the output size differs. All three share the settings tested at 4K
+on the reference RTX 5090, GE-Proton11-14 and pinned vkd3d-proton. They
+request 16.667 ms frame pacing and a 4 GiB GPU window-copy budget, with
+deferred submissions and copies, batched indirect work, and texture upload
+ahead. Their zero pipeline wait budget can drop draws while pipelines compile
+on cold runs. The lower resolutions are not gameplay benchmarks.
 Individual `VICTORY_*` environment settings take precedence.
 
-The tuned profile lets queued rendering and its title-visible GPU writes
+The tuned profiles let queued rendering and its title-visible GPU writes
 settle before returning from a present. The display copy remains asynchronous.
 This stopped large one-frame geometry flashes in the reference indoor scene;
 waiting can cost frame rate. Set `VICTORY_SETTLE_PRESENT=0` to restore the
@@ -141,7 +150,7 @@ This ships the renderer flags, not the private shader-role map used by the
 comparison. With the map, package `09323541fcc7` measured 19.04 FPS and 60 ms
 p95 over a short native-4K walk; glass and shadows were still wrong. Removing
 only the map disabled the ambient-light workaround and brought back dark
-silhouettes and blown highlights during camera movement. The preset alone is
+silhouettes and blown highlights during camera movement. These presets are
 not a lighting fix or a game performance guarantee. Normal `--run` is unchanged.
 
 ## Patched wineserver

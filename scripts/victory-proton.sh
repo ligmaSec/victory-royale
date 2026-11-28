@@ -5,14 +5,14 @@ set -euo pipefail
 usage() {
     cat <<'HELP'
 Usage: victory-proton.sh --build | --test
-       victory-proton.sh [--run | --report] [--profile tuned-4k]
+       victory-proton.sh [--run | --report] [--profile NAME]
                          [--runtime proton|pinned | --vkd3d-dir DIR] TITLE.exe [options]
 
   --test           Run the offline launcher checks (no game, build, or GPU needed).
   --build          Build the Windows release from a source checkout with LLVM-MinGW.
   --run            Execute the title.
   --report         Execute once and save the launcher and Proton logs in one archive.
-  --profile tuned-4k  Opt into the experimental native 4K Series X renderer preset.
+  --profile NAME   Native Series X preset: tuned-1080p, tuned-1440p, or tuned-4k.
   --runtime pinned Use the pinned vkd3d-proton build (default for --run and --report).
   --runtime proton Use the vkd3d-proton libraries supplied by Proton.
   --vkd3d-dir DIR  Use the x64 d3d12.dll and d3d12core.dll from DIR for this run.
@@ -25,11 +25,11 @@ Set VICTORY_ALLOW_STOCK_WINESERVER=1 only for stock diagnostics.
 HELP
 }
 
-apply_tuned_4k() {
+apply_tuned_profile() {
     # These are renderer defaults for the preset, not overrides of caller settings.
     local setting name
     for setting in \
-        VICTORY_OUTPUT=3840x2160 VICTORY_RENDER_SCALE=1.0 VICTORY_FRAME_INTERVAL_MS=16.667 \
+        "VICTORY_OUTPUT=$1" VICTORY_RENDER_SCALE=1.0 VICTORY_FRAME_INTERVAL_MS=16.667 \
         VICTORY_CARD_WINDOWS_MB=4096 VICTORY_CARD_BUFFERS_MIN_KB=64 VICTORY_CARD_AWAKE=1 \
         VICTORY_THIN=1 VICTORY_JOIN_PARTS=0 VICTORY_JOIN_COPIES=1 VICTORY_PORT_JOURNAL=1 \
         VICTORY_SETTLE_PRESENT=1 \
@@ -101,6 +101,7 @@ fi
 
 mode=
 profile=
+profile_output=
 runtime=
 vkd3d_dir=
 while (( $# )); do
@@ -112,10 +113,16 @@ while (( $# )); do
             shift
             ;;
         --profile)
-            if [[ -n $profile || ${2:-} != tuned-4k ]]; then
-                echo 'Choose --profile tuned-4k once, or omit --profile for standard settings.' >&2
+            if [[ -n $profile ]]; then
+                echo 'Choose --profile only once.' >&2
                 exit 2
             fi
+            case ${2:-} in
+                tuned-1080p) profile_output=1920x1080 ;;
+                tuned-1440p) profile_output=2560x1440 ;;
+                tuned-4k) profile_output=3840x2160 ;;
+                *) echo 'Choose --profile tuned-1080p, tuned-1440p, or tuned-4k.' >&2; exit 2 ;;
+            esac
             profile=$2
             shift 2
             ;;
@@ -183,7 +190,7 @@ if [[ -n $profile ]]; then
         echo 'Use --profile with --run, --report, or TITLE.exe --execute.' >&2
         exit 2
     fi
-    apply_tuned_4k
+    apply_tuned_profile "$profile_output"
 fi
 
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}

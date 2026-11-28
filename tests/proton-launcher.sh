@@ -76,7 +76,7 @@ export LAUNCH_RECORD="$work/args" ENV_RECORD="$work/env"
 unset WINEPREFIX VKD3D_SHADER_CACHE_PATH DXVK_STATE_CACHE_PATH PROTON_LOG EXPECTED_RUNTIME
 unset PROTONPATH WINESERVER VICTORY_ALLOW_STOCK_WINESERVER
 unset VICTORY_OUTPUT VICTORY_RENDER_SCALE VICTORY_CARD_WINDOWS_MB VICTORY_RELAY
-unset VICTORY_AMBIENT VICTORY_SHADER_ROLES VICTORY_PRESENT_LOG PROFILE_RECORD
+unset VICTORY_AMBIENT VICTORY_SHADER_ROLES VICTORY_PRESENT_LOG VICTORY_SETTLE_PRESENT PROFILE_RECORD
 
 # Reject an explicitly selected stock Proton before execution or runtime staging.
 patched="$work/patched proton"
@@ -92,8 +92,14 @@ if PROTONPATH="$stock" bash "$launcher" "$game" --execute 2> "$work/runner-error
 grep -Fq 'Unset PROTONPATH to install' "$work/runner-error"
 if PROTONPATH="$patched" bash "$launcher" --profile tuned-4k "$game" 2> "$work/profile-error"; then exit 1; fi
 grep -Fq 'Use --profile with --run' "$work/profile-error"
-if PROTONPATH="$patched" bash "$launcher" --run --profile unknown "$game" 2> "$work/profile-error"; then exit 1; fi
-grep -Fq 'Choose --profile tuned-4k' "$work/profile-error"
+status=0
+PROTONPATH="$patched" bash "$launcher" --run --runtime proton --profile unknown "$game" \
+    2> "$work/profile-error" || status=$?
+test "$status" -eq 2
+status=0
+PROTONPATH="$patched" bash "$launcher" --run --runtime proton \
+    --profile tuned-1080p --profile tuned-1440p "$game" 2> "$work/profile-error" || status=$?
+test "$status" -eq 2
 test ! -e "$LAUNCH_RECORD"
 test ! -e "$XDG_CACHE_HOME"
 
@@ -108,10 +114,12 @@ test "$(<"$work/runner")" = "$stock"
 tail -n +4 "$LAUNCH_RECORD" | diff -u <(echo --execute) -
 printf '%s\n' unset unset unset unset unset unset unset unset | diff -u - "$work/profile"
 
-# The preset takes effect for play without introducing private metadata or tracing.
-PROTONPATH="$patched" PROFILE_RECORD="$work/profile" \
-    bash "$launcher" --run --runtime proton --profile tuned-4k "$game"
-printf '%s\n' 3840x2160 1.0 4096 2 constant:0.35 unset unset 1 | diff -u - "$work/profile"
+# All tuned outputs retain the same renderer defaults, without private metadata or tracing.
+for preset in tuned-1080p:1920x1080 tuned-1440p:2560x1440 tuned-4k:3840x2160; do
+    PROTONPATH="$patched" PROFILE_RECORD="$work/profile" \
+        bash "$launcher" --run --runtime proton --profile "${preset%%:*}" "$game"
+    printf '%s\n' "${preset#*:}" 1.0 4096 2 constant:0.35 unset unset 1 | diff -u - "$work/profile"
+done
 
 PROTONPATH="$patched" PROTON_RECORD="$work/runner" WINESERVER="$work/bin/wineserver" \
     EXPECT_MATCHED_SERVER=1 bash "$launcher" "$game" --execute --console series-s -- "argument with spaces"
@@ -160,14 +168,15 @@ printf 'new core' > "$EXPECTED_RUNTIME/d3d12core.dll"
 printf 'original' > "${VICTORY_EXE%/*}/d3d12.dll"
 touch "${VICTORY_EXE%/*}/dxcompiler.dll"
 status=0
-PROTONPATH="$patched" UMU_EXIT=3 PROFILE_RECORD="$work/profile" VICTORY_AMBIENT=off VICTORY_SETTLE_PRESENT=0 \
-    bash "$launcher" --report --profile tuned-4k --vkd3d-dir "$EXPECTED_RUNTIME" "$game" \
+PROTONPATH="$patched" UMU_EXIT=3 PROFILE_RECORD="$work/profile" \
+    VICTORY_OUTPUT=1280x720 VICTORY_AMBIENT=off VICTORY_SETTLE_PRESENT=0 \
+    bash "$launcher" --report --profile tuned-1440p --vkd3d-dir "$EXPECTED_RUNTIME" "$game" \
     --console series-x -- "--execute" > "$work/report-output" || status=$?
 test "$status" -eq 3
 tail -n +4 "$LAUNCH_RECORD" > "$work/options"
 printf '%s\n' --execute --console series-x -- --execute | diff -u - "$work/options"
 test ! -e "$(<"$STAGE_RECORD")"
-printf '%s\n' 3840x2160 1.0 4096 2 off unset unset 0 | diff -u - "$work/profile"
+printf '%s\n' 1280x720 1.0 4096 2 off unset unset 0 | diff -u - "$work/profile"
 test "$(<"${VICTORY_EXE%/*}/d3d12.dll")" = original
 reports="$HOME/.local/share/victory/reports"
 archives=("$reports"/*.tar.gz)
@@ -179,7 +188,7 @@ tar -xOf "${archives[0]}" ./launcher-exit.txt | grep -qx 3
 tar -xOf "${archives[0]}" ./steam-victory.log | grep -qx 'Proton output'
 tar -xOf "${archives[0]}" ./launcher.log | diff -u <(printf 'Victory output\nUMU output\n') -
 tar -xOf "${archives[0]}" ./build.txt | grep -Fq victory.exe
-tar -xOf "${archives[0]}" ./build.txt | grep -Fxq 'renderer_profile=tuned-4k'
+tar -xOf "${archives[0]}" ./build.txt | grep -Fxq 'renderer_profile=tuned-1440p'
 server_digest=$(sha256sum < "$patched/files/bin/wineserver")
 tar -xOf "${archives[0]}" ./build.txt | grep -Fxq "wineserver_sha256=${server_digest%% *}"
 if tar -tf "${archives[0]}" | grep -Eq '\.(exe|dll)$'; then exit 1; fi
