@@ -130,6 +130,13 @@ copies, batched indirect work, and texture upload ahead. It uses a zero
 pipeline wait budget: cold runs can drop draws while pipelines compile.
 Individual `VICTORY_*` environment settings take precedence.
 
+The tuned profile lets queued rendering and its title-visible GPU writes
+settle before returning from a present. The display copy remains asynchronous.
+This stopped large one-frame geometry flashes in the reference indoor scene;
+waiting can cost frame rate. Set `VICTORY_SETTLE_PRESENT=0` to restore the
+free-running path. With settling enabled, `VICTORY_SUBMIT_FRAMES` defaults to
+`0`; overriding it allows the title to return before the current frame settles.
+
 This ships the renderer flags, not the private shader-role map used by the
 comparison. With the map, package `09323541fcc7` measured 19.04 FPS and 60 ms
 p95 over a short native-4K walk; glass and shadows were still wrong. Removing

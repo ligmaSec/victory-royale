@@ -752,6 +752,9 @@ impl Work for Job {
             }
             Job::Present(texture, overlay, shown) => {
                 if let Some((texture, state)) = texture {
+                    if settle_present() {
+                        crate::host::settle_for_present();
+                    }
                     // (Where its lists were not translated when the title
                     // presented: the state they left it in.)
                     let state = if state == u32::MAX {
@@ -810,12 +813,21 @@ fn runs_most() -> usize {
     *MOST.get_or_init(|| number("VICTORY_SUBMIT_DEPTH").unwrap_or(64).max(1))
 }
 
-/// How many presents may be in the line when a present call returns
-/// (`VICTORY_SUBMIT_FRAMES`; 1: the frame before is sent, this one may not be;
-/// 0: both are).
+/// Land prior GPU work and its title-visible writes before sending the
+/// display copy. The copy itself still runs ahead.
+fn settle_present() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| crate::switch::on("VICTORY_SETTLE_PRESENT"))
+}
+
+/// How many presents may remain queued when a present call returns.
+/// Settled presents default to zero so the title sees the current frame's
+/// writes on return; otherwise allow one pending present.
 fn frames_most() -> usize {
     static MOST: OnceLock<usize> = OnceLock::new();
-    *MOST.get_or_init(|| number("VICTORY_SUBMIT_FRAMES").unwrap_or(1))
+    *MOST.get_or_init(|| {
+        number("VICTORY_SUBMIT_FRAMES").unwrap_or_else(|| usize::from(!settle_present()))
+    })
 }
 
 fn number(name: &str) -> Option<usize> {
@@ -877,6 +889,7 @@ fn started() -> bool {
             Ok(_) => {
                 tracing::info!(
                     frames = frames_most(),
+                    settle_present = settle_present(),
                     runs = runs_most(),
                     "submissions are prepared and sent by a thread of ours, not by the thread that submits (VICTORY_ASYNC_SUBMIT=1)"
                 );
@@ -1028,7 +1041,7 @@ pub(super) fn present(
     STATS[PRESENTS].fetch_add(1, Relaxed);
     LANE.push(this as usize, [Job::Present(texture, overlay, shown)]);
     let began = Instant::now();
-    let _waiting = crate::timeline::span("a present waits for the one before it to be sent");
+    let _waiting = crate::timeline::span("a present waits for room in the submission line");
     LANE.wait_presents(frames_most());
     STATS[AT_PRESENT].fetch_add(began.elapsed().as_micros() as u64, Relaxed);
 }

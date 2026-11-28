@@ -16,7 +16,8 @@ printf '%s\n' "$WINEPREFIX" "$VKD3D_SHADER_CACHE_PATH" "$DXVK_STATE_CACHE_PATH" 
 if [[ -n ${PROFILE_RECORD:-} ]]; then
     printf '%s\n' "${VICTORY_OUTPUT-unset}" "${VICTORY_RENDER_SCALE-unset}" \
         "${VICTORY_CARD_WINDOWS_MB-unset}" "${VICTORY_RELAY-unset}" "${VICTORY_AMBIENT-unset}" \
-        "${VICTORY_SHADER_ROLES-unset}" "${VICTORY_PRESENT_LOG-unset}" > "$PROFILE_RECORD"
+        "${VICTORY_SHADER_ROLES-unset}" "${VICTORY_PRESENT_LOG-unset}" \
+        "${VICTORY_SETTLE_PRESENT-unset}" > "$PROFILE_RECORD"
 fi
 if [[ -n ${STEAM_RECORD:-} ]]; then
     printf '%s\n' "${STEAM_COMPAT_INSTALL_PATH:-}" "${STEAM_COMPAT_LIBRARY_PATHS:-}" > "$STEAM_RECORD"
@@ -105,12 +106,12 @@ PROTONPATH="$stock" VICTORY_ALLOW_STOCK_WINESERVER=1 PROTON_RECORD="$work/runner
     bash "$launcher" --run --runtime proton "$game"
 test "$(<"$work/runner")" = "$stock"
 tail -n +4 "$LAUNCH_RECORD" | diff -u <(echo --execute) -
-printf '%s\n' unset unset unset unset unset unset unset | diff -u - "$work/profile"
+printf '%s\n' unset unset unset unset unset unset unset unset | diff -u - "$work/profile"
 
 # The preset takes effect for play without introducing private metadata or tracing.
 PROTONPATH="$patched" PROFILE_RECORD="$work/profile" \
     bash "$launcher" --run --runtime proton --profile tuned-4k "$game"
-printf '%s\n' 3840x2160 1.0 4096 2 constant:0.35 unset unset | diff -u - "$work/profile"
+printf '%s\n' 3840x2160 1.0 4096 2 constant:0.35 unset unset 1 | diff -u - "$work/profile"
 
 PROTONPATH="$patched" PROTON_RECORD="$work/runner" WINESERVER="$work/bin/wineserver" \
     EXPECT_MATCHED_SERVER=1 bash "$launcher" "$game" --execute --console series-s -- "argument with spaces"
@@ -159,14 +160,14 @@ printf 'new core' > "$EXPECTED_RUNTIME/d3d12core.dll"
 printf 'original' > "${VICTORY_EXE%/*}/d3d12.dll"
 touch "${VICTORY_EXE%/*}/dxcompiler.dll"
 status=0
-PROTONPATH="$patched" UMU_EXIT=3 PROFILE_RECORD="$work/profile" VICTORY_AMBIENT=off \
+PROTONPATH="$patched" UMU_EXIT=3 PROFILE_RECORD="$work/profile" VICTORY_AMBIENT=off VICTORY_SETTLE_PRESENT=0 \
     bash "$launcher" --report --profile tuned-4k --vkd3d-dir "$EXPECTED_RUNTIME" "$game" \
     --console series-x -- "--execute" > "$work/report-output" || status=$?
 test "$status" -eq 3
 tail -n +4 "$LAUNCH_RECORD" > "$work/options"
 printf '%s\n' --execute --console series-x -- --execute | diff -u - "$work/options"
 test ! -e "$(<"$STAGE_RECORD")"
-printf '%s\n' 3840x2160 1.0 4096 2 off unset unset | diff -u - "$work/profile"
+printf '%s\n' 3840x2160 1.0 4096 2 off unset unset 0 | diff -u - "$work/profile"
 test "$(<"${VICTORY_EXE%/*}/d3d12.dll")" = original
 reports="$HOME/.local/share/victory/reports"
 archives=("$reports"/*.tar.gz)
