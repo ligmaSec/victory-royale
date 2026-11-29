@@ -2209,18 +2209,20 @@ impl<'a> Lower<'a> {
         self.s.m.select(c, exact, zero, r)
     }
 
-    /// The high dword of a 32 × 32-bit product.
+    /// The high dword of a 32 × 32-bit product. Use the DXIL operation for
+    /// 32-bit inputs rather than requiring native 64-bit integer operations.
     fn mul_hi(&mut self, a: V, b: V, signed: bool) -> V {
         let c = self.cur;
-        let i64t = self.s.m.int(64);
-        let ext = if signed { Cast::SExt } else { Cast::ZExt };
-        let a = self.s.m.cast(c, ext, a, i64t);
-        let b = self.s.m.cast(c, ext, b, i64t);
-        let m = self.s.m.bin(c, Bin::Mul, a, b);
-        let k32 = self.s.m.int_const(i64t, 32);
-        let hi = self.s.m.bin(c, Bin::LShr, m, k32);
-        self.s.flags |= flags::INT64;
-        self.s.m.cast(c, Cast::Trunc, hi, self.s.t.i32)
+        let product = self.s.op(
+            c,
+            "binaryWithTwoOuts.i32",
+            Attr::ReadNone,
+            self.s.t.int_pair,
+            if signed { 41 } else { 42 },
+            &[a, b],
+        );
+        // DXIL's pair puts the high word before the low word.
+        self.s.m.extract(c, product, 0)
     }
 
     /// `0 × anything = 0`, as in D3D9.

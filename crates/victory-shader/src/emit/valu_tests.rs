@@ -14,6 +14,66 @@ use crate::{ShaderError, io, ir, resource, structure};
 
 const S_ENDPGM: u32 = 0xBF81_0000;
 
+#[test]
+fn multiply_high_32_bit_forms_match_full_products_on_gpu() {
+    let edges = [
+        0,
+        1,
+        u32::MAX,
+        u32::MAX - 1,
+        0x8000_0000,
+        0x7fff_ffff,
+        0xffff,
+        0x1_0000,
+        0x1_0001,
+        0xffff_0000,
+    ];
+    let mut cases: Vec<[u32; 4]> = edges
+        .into_iter()
+        .flat_map(|a| edges.into_iter().map(move |b| [a, b, 0, 0]))
+        .collect();
+    let mut seed = 0x91a2_b3c4u32;
+    for _ in 0..32 {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let a = seed;
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        cases.push([a, seed, 0, 0]);
+    }
+    for signed in [false, true] {
+        for vector in [false, true] {
+            let body = if vector {
+                vop3(if signed { 0x16c } else { 0x16a }, 0, vgpr(1), vgpr(2), 0).to_vec()
+            } else {
+                vec![
+                    sop2(if signed { 0x36 } else { 0x35 }, 16, 0, 1),
+                    vop1(0x001, 0, sgpr(16)),
+                ]
+            };
+            let shader = build_valu_cs(&body);
+            let container = crate::Container::parse(&shader.dxil).unwrap();
+            let features = container.part(crate::FourCC::SFI0).unwrap();
+            let features = u64::from_le_bytes(features.data.try_into().unwrap());
+            assert_eq!(
+                features & super::shader::flags::INT64,
+                0,
+                "32-bit high products must not require native int64"
+            );
+            run_cases(&shader, &cases, |backend, i, input, actual| {
+                let [a, b, _, _] = input;
+                let expected = if signed {
+                    ((i64::from(a as i32) * i64::from(b as i32)) >> 32) as u32
+                } else {
+                    ((u64::from(a) * u64::from(b)) >> 32) as u32
+                };
+                assert_eq!(
+                    actual, expected,
+                    "{backend} case {i}: signed={signed} vector={vector} {a:08x} * {b:08x}"
+                );
+            });
+        }
+    }
+}
+
 /// SOP1 `s_mov_b32 sdst, src0`.
 const fn s_mov_b32(sdst: u8, src0: u8) -> u32 {
     0xBE80_0000 | (sdst as u32) << 16 | 0x03 << 8 | src0 as u32
